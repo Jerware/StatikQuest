@@ -87,6 +87,11 @@ inline int GetAxis(int min, int max, int value) {
     return (v < 0 ? 0 : (v > 255 ? 255 : v));
 }
 
+/// Statik is running. Its puzzle boxes use every control of a gamepad, so none of them gets a
+/// second meaning in it (turning the view, touchpad gestures on the triggers and shoulder
+/// buttons), and the headset's controllers stand in for all of them (see Input::MenuLayer).
+bool StatikControls();
+
 class GameController {
     friend class GameControllers;
 
@@ -110,6 +115,10 @@ public:
     void SetHeadsetPlays(bool plays);
     bool HeadsetPlays() const {
         return m_headset_plays.load(std::memory_order_relaxed);
+    }
+    /// The gamepad connected to the PC has motion sensors of its own.
+    bool HasMotionSensors() const {
+        return m_has_motion.load(std::memory_order_relaxed);
     }
     /// ApplyRemoteState for the headset's controllers: nothing unless they play.
     void ApplyHeadsetState(Libraries::Pad::OrbisPadButtonDataOffset buttons,
@@ -173,6 +182,7 @@ private:
     float m_stick_touch_x = 0.5f;
     float m_stick_touch_y = 0.5f;
     std::atomic<bool> m_headset_plays{false};
+    std::atomic<bool> m_has_motion{false};
     bool m_connected = false;
     int m_connected_count = 0;
     u8 m_touch_count = 0;

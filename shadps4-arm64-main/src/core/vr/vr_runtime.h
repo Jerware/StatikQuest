@@ -186,6 +186,12 @@ public:
     /// the origin of its space and stays there until RecenterSeat is called.
     void FixSeat();
     void UpdatePad(const DeviceState& host_state);
+    /// The controller a host locates (UpdatePad) is from now on taken to be level and straight
+    /// ahead, at the place a controller that nothing locates is held to be: it turns and moves
+    /// from there as the host's does. For a headset's controller in one hand standing in for
+    /// a gamepad that is held in both, however that hand holds it. False when the host has not
+    /// just located it.
+    bool LevelPad();
     /// The host that said where the controller is and how it is turned (UpdatePad) no longer
     /// does: it is placed by what else is known of it again.
     void ReleasePad();
@@ -320,8 +326,15 @@ private:
     bool title_asked{};
     DeviceState pad;
     bool pad_position_tracked{};
-    // When a host last said where the controller is and how it is turned (UpdatePad).
+    // When a host last said where the controller is and how it is turned (UpdatePad), and
+    // what, in its own space.
     std::chrono::steady_clock::time_point pad_host_pose_time;
+    Pose pad_host_pose;
+    // LevelPad's correction: turned by this in its own frame, then moved by this in tracker
+    // space.
+    Quat pad_level_turn;
+    Vec3 pad_level_shift;
+    bool pad_level_valid{};
     // Smoothed point the untracked controller hangs off.
     Vec3 pad_anchor;
     bool pad_anchor_valid{};

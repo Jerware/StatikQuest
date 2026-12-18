@@ -262,10 +262,11 @@ void GameController::UpdateStickTouch() {
     // The left shoulder button, which such a title has no use for in play, held: each flick
     // of the right stick to a side turns the view a step that way (see ViewTurn), for players
     // who cannot turn round where they sit. The stick moves no finger meanwhile. (Not while
-    // the PS button is held: it gives the shoulder buttons another meaning.)
-    const bool turning =
-        SDL_GetGamepadButton(m_sdl_gamepad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
-        !SDL_GetGamepadButton(m_sdl_gamepad, SDL_GAMEPAD_BUTTON_GUIDE);
+    // the PS button is held: it gives the shoulder buttons another meaning. Not in Statik,
+    // whose puzzles use the button.)
+    const bool turning = !StatikControls() &&
+                         SDL_GetGamepadButton(m_sdl_gamepad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                         !SDL_GetGamepadButton(m_sdl_gamepad, SDL_GAMEPAD_BUTTON_GUIDE);
     if (const int steps = m_view_turn.Update(
             turning, static_cast<float>(SDL_GetGamepadAxis(m_sdl_gamepad, SDL_GAMEPAD_AXIS_RIGHTX)) /
                          32767.0f);
@@ -284,9 +285,10 @@ void GameController::UpdateStickTouch() {
     // done on one (see PadGestures): the right trigger presses the pad for as long as it is
     // pulled, the right shoulder button swipes forward once, the left trigger pulls back and
     // lets go when it is let go. The title has no use for those buttons in play, and is
-    // still told of them. (Not while the PS button is held: it gives them other meanings.)
+    // still told of them. (Not while the PS button is held: it gives them other meanings.
+    // Not in Statik, whose puzzles use those buttons.)
     PadGestures::Touch made{};
-    if (SDL_GetNumGamepadTouchpads(m_sdl_gamepad) == 0) {
+    if (SDL_GetNumGamepadTouchpads(m_sdl_gamepad) == 0 && !StatikControls()) {
         PadGestures::Controls controls;
         if (!SDL_GetGamepadButton(m_sdl_gamepad, SDL_GAMEPAD_BUTTON_GUIDE)) {
             static constexpr s16 Pulled = 16384;
@@ -481,13 +483,20 @@ void GameControllers::CalculateOrientation(Libraries::Pad::OrbisFVector3& accele
 
 void GameController::ConnectController(SDL_Gamepad* pad) {
     m_sdl_gamepad = pad;
+    m_has_motion.store(pad != nullptr && SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO),
+                       std::memory_order_relaxed);
     m_connected_count = 1;
     m_connected = true;
 }
 void GameController::DisconnectController() {
     m_sdl_gamepad = nullptr;
+    m_has_motion.store(false, std::memory_order_relaxed);
     m_connected_count = 0;
     m_connected = false;
+}
+
+bool StatikControls() {
+    return Common::ElfInfo::Instance().GameSerial() == "CUSA06929";
 }
 
 bool is_first_check = true;
@@ -607,11 +616,12 @@ void GameControllers::TryOpenSDLControllers() {
                              i + 1, name != nullptr ? name : "unnamed", SDL_GetGamepadVendor(pad),
                              SDL_GetGamepadProduct(pad), path != nullptr ? path : "?",
                              SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO) ? "yes" : "no",
-                             SDL_GetNumGamepadTouchpads(pad) > 0
-                                 ? "yes"
-                                 : "no: the right stick stands in for a finger, the right "
-                                   "trigger presses the pad, the right shoulder button swipes "
-                                   "forward, the left trigger pulls back and lets go",
+                             SDL_GetNumGamepadTouchpads(pad) > 0 ? "yes"
+                             : StatikControls() ? "no: the right stick stands in for a finger"
+                                                : "no: the right stick stands in for a finger, "
+                                                  "the right trigger presses the pad, the "
+                                                  "right shoulder button swipes forward, the "
+                                                  "left trigger pulls back and lets go",
                              SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad),
                                                     SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false)
                                  ? "yes"

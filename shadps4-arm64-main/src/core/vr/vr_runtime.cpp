@@ -441,6 +441,46 @@ void Runtime::UpdatePad(const DeviceState& host_state) {
     pad.tracked = true;
     pad_position_tracked = true;
     pad_host_pose_time = std::chrono::steady_clock::now();
+    pad_host_pose = host_state.pose;
+    if (pad_level_valid) {
+        // (Turned in its own frame: how fast it turns, about the world's axes, stays the same.)
+        pad.pose.orientation = Normalize(Multiply(pad.pose.orientation, pad_level_turn));
+        pad.pose.position = {pad.pose.position.x + pad_level_shift.x,
+                             pad.pose.position.y + pad_level_shift.y,
+                             pad.pose.position.z + pad_level_shift.z};
+    }
+}
+
+bool Runtime::LevelPad() {
+    std::scoped_lock lock{mutex};
+    if (!pad_position_tracked || !seat_valid ||
+        std::chrono::steady_clock::now() - pad_host_pose_time > std::chrono::milliseconds{200}) {
+        return false;
+    }
+    // Where it is and how it is turned, counted from the seat as it is now (the view may have
+    // just been reset).
+    const Vec3 at = PositionToTracker(pad_host_pose.position);
+    const Quat turned = Normalize(Multiply(Conjugate(seat_yaw), pad_host_pose.orientation));
+    // Level and straight ahead is no turn at all; the place is GetPad's for a controller that
+    // nothing locates, from where the head is.
+    const Vec3 anchor = config.pad_follows_head ? head.pose.position : config.origin_offset;
+    const Vec3 place = Rotate(FromAxisAngle({0.0f, 1.0f, 0.0f}, view_turn),
+                              own_pad_place ? own_pad_offset : config.pad_offset);
+    pad_level_turn = Conjugate(turned);
+    pad_level_shift = {anchor.x + place.x - at.x, anchor.y + place.y - at.y,
+                       anchor.z + place.z - at.z};
+    pad_level_valid = true;
+    pad.pose.orientation = {};
+    pad.pose.position = {anchor.x + place.x, anchor.y + place.y, anchor.z + place.z};
+    pad.linear_velocity = {};
+    pad.angular_velocity = {};
+    ++pad.sequence;
+    LOG_INFO(Core_Vr,
+             "The controller in the game is level and straight ahead, at {:.2f} {:.2f} {:.2f} of "
+             "the title's space: it was {:.2f} {:.2f} {:.2f} away from there",
+             pad.pose.position.x, pad.pose.position.y, pad.pose.position.z, pad_level_shift.x,
+             pad_level_shift.y, pad_level_shift.z);
+    return true;
 }
 
 void Runtime::ReleasePad() {

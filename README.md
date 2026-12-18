@@ -23,7 +23,7 @@ Work in progress. Most levels have been tested, but not all. The current Windows
 
 - **A VR headset connected to a Windows PC**, through Virtual Desktop or a PC OpenXR runtime such as SteamVR. There is no app to install on the headset itself.
 - **For positional controller tracking through Virtual Desktop**, enable hand tracking on the headset and Virtual Desktop's **Forward tracking data to PC** feature so the controller can be positioned using your tracked hands.
-- **Something to play with.** A PS5 DualSense controller is the closest match to the PS4 controller the game expects, with buttons, sticks, touchpad and motion sensors. A DualShock 4 is another option. Alternative gamepads and VR-controller replacement have not been fully verified with Statik.
+- **Something to play with.** A PS5 DualSense controller is the closest match to the PS4 controller the game expects, with buttons, sticks, touchpad and motion sensors. A DualShock 4 is another option. Without one, the headset's own controllers (Quest Touch and other OpenXR controllers) stand in for it; see [Playing with the headset's controllers](#playing-with-the-headsets-controllers).
 - **Statik: Institute of Retention, European base release CUSA06929**, dumped from your own console and game: either as the game's folder (the one with `eboot.bin`, `sce_sys` and `sce_module` in it), or as the `.pkg` package made from the dump, which the PC launcher unpacks by itself. A package downloaded from the PlayStation Store is encrypted and cannot be used; a package that is only the game's update is not the game. Other regions and updates are unverified.
 - **A 64-bit Windows PC**, a Vulkan-capable graphics card and suitable driver, and the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) (the launcher says so if it is missing). For Quest through Virtual Desktop, you need [Virtual Desktop](https://www.vrdesktop.net/) on the headset and its Streamer on the PC.
 
@@ -45,13 +45,29 @@ For a SteamVR headset, start SteamVR with SteamVR selected as the OpenXR runtime
 
 All settings and what to do when something does not work are in [README-PC-VR.md](README-PC-VR.md).
 
+## Playing with the headset's controllers
+
+With no PlayStation controller connected to the PC, the headset's controllers stand in for one. The right controller is the controller in the game: the box moves and turns with it.
+
+| Statik needs | Quest Touch controllers |
+| --- | --- |
+| Left and right sticks, L3 and R3 | The sticks, and clicking them |
+| L2 and R2, L1 and R1 | The triggers, and the grips |
+| Cross, square, circle, triangle | A, B, X, Y |
+| OPTIONS | Tap the left Menu button |
+| D-pad | Hold Menu and push the left stick |
+| Touchpad | Hold Menu and move the right stick; click it to press the pad |
+| Reset the view | Click both sticks: this also levels the box the way you hold the controller |
+
+A Valve Index controller uses its left trackpad, pressed, as the Menu button. An Xbox controller connected to the PC can add its buttons, such as its D-pad, while the right Touch controller keeps moving the box. With Virtual Desktop, leave its gamepad emulation off. This layout follows JSHODAN's [revive-psvr1-statik](https://github.com/jshodanvr/revive-psvr1-statik). It has not yet been verified through the whole game.
+
 ## Common questions
 
 **How do I get the game onto my computer?** This project gives no information on how to get games, and this repository does not include any game data.
 
 **Which headsets?** A PC-connected headset with an OpenXR runtime on Windows. Quest headsets connect through a PC VR connection such as Virtual Desktop; SteamVR headsets use SteamVR. This is not a claim that every headset has been tested with Statik. There is no standalone Quest app.
 
-**Do I need a PlayStation controller?** A DualSense or DualShock 4 is the intended starting point. Statik's puzzles use the gamepad's controls and motion; alternative controllers and VR-controller replacement are not fully verified.
+**Do I need a PlayStation controller?** No: the headset's own controllers can stand in for it (see [Playing with the headset's controllers](#playing-with-the-headsets-controllers)). A DualSense or DualShock 4 connected to the PC is still the closest match to what the game expects, and the most tested.
 
 **Without Virtual Desktop?** For a SteamVR headset, use SteamVR as the OpenXR runtime. Start SteamVR first, then `Play Statik VR.bat`; see [README-PC-VR.md](README-PC-VR.md).
 

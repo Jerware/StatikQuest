@@ -101,8 +101,14 @@ function Get-LanguageName([string]$tag) {
 function Get-VrInstructions([string]$runtime) {
     # How to move the gamepad in the game while nothing tracks where it is.
     $placeHelp = "Hold the PS button and press the D-pad to move it (L1 nearer, R1 farther); PS + triangle switches between your place for it and the standard one."
-    # For players who sit where they cannot turn round.
-    $turnHelp = "To turn round without turning yourself: hold L1 (the headset's controllers: the left grip) and flick the right stick to a side."
+    # For players without a PlayStation controller.
+    $touchHelp = @(
+        "No PlayStation controller? The headset's controllers stand in for one; the right one is the controller in the game."
+        "  Sticks, triggers (L2/R2), grips (L1/R1), A = cross, B = square, X = circle, Y = triangle. Tap Menu for OPTIONS."
+        "  Hold Menu (Valve Index: press the left trackpad): the left stick is the D-pad, the right stick the touchpad."
+        "  Click both sticks to reset the view and level the controller in the game the way you hold yours."
+        "  An Xbox controller on the PC can add its buttons while the headset's controller moves the one in the game."
+    )
     if ($runtime -match 'steamvr|steamxr') {
         return @(
             "Start SteamVR and check that the headset is ready (an Index: with its base stations). Virtual Desktop is not needed."
@@ -112,8 +118,7 @@ function Get-VrInstructions([string]$runtime) {
             "SteamVR does not track bare hands: the gamepad in the game stays in front of you and turns with its own sensors."
             $placeHelp
             "Sound: the output selected in SteamVR's Audio settings or Windows."
-            "The headset's controllers can stand in for a gamepad; Statik's puzzle controls still need headset verification."
-            $turnHelp
+            $touchHelp
         )
     }
     if ($runtime -match 'virtualdesktop') {
@@ -124,8 +129,8 @@ function Get-VrInstructions([string]$runtime) {
             "Where it is in the game comes from your hands: hand tracking on in the headset, and in"
             "Virtual Desktop's settings hand tracking forwarded to the PC. Without that it stays in front of you:"
             $placeHelp
-            "Touch controllers can stand in for a gamepad; Statik's puzzle controls still need headset verification."
-            $turnHelp
+            $touchHelp
+            "  Leave Virtual Desktop's gamepad emulation off: the game reads the Touch controllers itself."
         )
     }
     return @(
@@ -133,8 +138,7 @@ function Get-VrInstructions([string]$runtime) {
         "The DualSense: connect it to THIS PC by USB or Bluetooth, with Steam Input disabled for any Steam shortcut."
         "Without hand tracking, the gamepad in the game stays in front of you and turns with its own sensors."
         $placeHelp
-        "The headset's controllers can stand in for a gamepad; Statik's puzzle controls still need headset verification."
-        $turnHelp
+        $touchHelp
     )
 }
 
@@ -921,7 +925,6 @@ Say ("Frame rate: " + $frameRateChosen + " fps, with the headset at " + (Get-Fra
 Say "Hold OPTIONS for a second (or press the PS button) to reset the view."
 Say "Use Statik's in-game prompts for the puzzle controls. A PC-connected DualSense is recommended."
 Say "The right stick can stand in for a touchpad finger on controllers without a touchpad."
-Say "Both sticks of VR controllers pressed in reset the view."
 Say "Close the game's window to quit."
 Say ""
 # The emulator asks Windows for about 14 GB at once (the console's memory, and what the larger

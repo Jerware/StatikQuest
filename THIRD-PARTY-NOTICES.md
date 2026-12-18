@@ -9,6 +9,7 @@ shadps4-arm64 source. Original notices are retained in the emulator source.
 | Part | License/source |
 | --- | --- |
 | Emulator and Statik launcher | GPL-2.0-or-later; this repository |
+| Layout of the headset's controllers in Statik (menu-button layer, box levelling, PC gamepad buttons with tracked controllers) | Adapted from jshodanVR's [revive-psvr1-statik](https://github.com/jshodanvr/revive-psvr1-statik), GPL-2.0-or-later |
 | Libraries in `shadps4-arm64-main/externals` | Their own licenses in each dependency; pinned sources in [.gitmodules](.gitmodules) |
 | Khronos OpenXR loader | Apache-2.0; `externals/openxr-sdk`, [KhronosGroup/OpenXR-SDK](https://github.com/KhronosGroup/OpenXR-SDK) |
 | Optional PkgTool / LibOrbisPkg 0.2.231 | LGPL-3.0; unchanged upstream tools, [maxton/LibOrbisPkg v0.2](https://github.com/maxton/LibOrbisPkg/releases/tag/v0.2) |

@@ -17,8 +17,18 @@ Connect your DualSense/DualShock to the PC itself, not the headset, so the
 emulator receives its motion sensors and touchpad. Disable Steam Input for any
 Steam shortcut. Where supported, Virtual Desktop can forward hand tracking to
 place the gamepad; without tracked position, shared VR code provides a fixed
-position. VR-controller replacement, positional tracking, recenter shortcuts
-and puzzle interactions still need verification in Statik.
+position.
+
+Without a PlayStation controller, the headset's controllers stand in for one,
+the right one as the controller in the game: sticks, triggers (L2/R2), grips
+(L1/R1) and A/B/X/Y (cross/square/circle/triangle) as they are; tap the left
+Menu button for OPTIONS; hold it for the D-pad (left stick) and the touchpad
+(right stick, clicked to press the pad); click both sticks to reset the view
+and level the box the way the controller is held. An Index controller's
+Menu is its left trackpad, pressed. A PC gamepad without motion sensors (an
+Xbox controller) can play the buttons while the Touch controller still moves
+the box. The layout follows JSHODAN's revive-psvr1-statik; a full playthrough
+with it is unverified.
 
 ## Game
 

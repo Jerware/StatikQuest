@@ -27,9 +27,10 @@
 #include "common/thread.h"
 #include "core/vr/openxr_host.h"
 #include "input/controller.h"
+#include "input/menu_layer.h"
+#include "input/pad_gestures.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
-#include "input/pad_gestures.h"
 #include "input/stick_finger.h"
 #include "input/view_turn.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -454,6 +455,7 @@ struct OpenXrHost::Impl {
     Input::StickFinger stick_finger;
     Input::PadGestures gestures;
     Input::ViewTurn view_turn;
+    Input::MenuLayer menu_layer;
     bool blowing{};
     std::atomic<u32> rumble_wanted{};
     u32 rumble_applied{};
@@ -1015,12 +1017,16 @@ struct OpenXrHost::Impl {
         actions_ready = true;
     }
 
-    void ReleaseControllers(const char* why) {
+    /// `keep_pose`: one of them still says where the controller in the game is (see
+    /// LocateController), only their buttons and sticks are left aside.
+    void ReleaseControllers(const char* why, bool keep_pose = false) {
+        if (!keep_pose) {
+            ReleasePose();
+        }
         if (!controllers_used) {
             return;
         }
         controllers_used = false;
-        controller_tracked = false;
         view_reset_held = false;
         sent_buttons = {};
         sent_axes = {128, 128, 128, 128, 0, 0};
@@ -1028,14 +1034,22 @@ struct OpenXrHost::Impl {
         stick_finger.Reset();
         gestures.Reset();
         view_turn.Reset();
+        menu_layer.Reset();
         if (blowing) {
             blowing = false;
             Input::SetBlowing(false);
         }
         (*Common::Singleton<Input::GameControllers>::Instance())[0]->SetHeadsetPlays(false);
-        Runtime::Instance().ReleasePad();
         LOG_INFO(Core_Vr, "The headset's controllers no longer stand in for the gamepad: {}",
                  why);
+    }
+
+    /// The headset's controller no longer says where the one in the game is.
+    void ReleasePose() {
+        if (controller_tracked) {
+            controller_tracked = false;
+            Runtime::Instance().ReleasePad();
+        }
     }
 
     /// Reads the headset's controllers and hands what they say on as the first player's
@@ -1139,16 +1153,20 @@ struct OpenXrHost::Impl {
                 buttons |= button;
             }
         };
+        // Statik uses every control of a gamepad: there the headset's controllers stand in for
+        // all of them, and do nothing else (see Input::MenuLayer).
+        const bool statik = Input::StatikControls();
         add(pressed(act_cross) || test_press, Buttons::Cross);
         add(pressed(act_square), Buttons::Square);
         // The left controller's two buttons together are not circle and triangle: they blow
         // into the microphone, for as long as they are held (Input::SetBlowing).
         const bool circle = pressed(act_circle);
         const bool triangle = pressed(act_triangle);
-        const bool blow = circle && triangle;
+        const bool blow = !statik && circle && triangle;
         add(circle && !blow, Buttons::Circle);
         add(triangle && !blow, Buttons::Triangle);
-        add(pressed(act_options), Buttons::Options);
+        const bool menu = pressed(act_options);
+        add(menu && !statik, Buttons::Options);
         const bool left_stick_in = pressed(act_l3);
         const bool right_stick_in = pressed(act_finger_press);
         const float left_grip = std::max(pulled(act_l1), pad_hand == 0 ? 0.0f : test_grip);
@@ -1171,21 +1189,35 @@ struct OpenXrHost::Impl {
         }
         // With a gamepad on the PC as well, whichever was used last plays. Used: a button
         // that plays pressed, a stick pushed or pressed in. (Not a trigger, a grip or the
-        // menu button: a hand does that to a controller it only rests on or puts away.)
+        // menu button: a hand does that to a controller it only rests on or puts away. In
+        // Statik a trigger pulled well in and the menu button count: there the hand holds
+        // the controller that places the one in the game anyway.)
         const double seconds =
             std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
         const auto pushed = [](const XrVector2f& stick) {
             return std::max(std::abs(stick.x), std::abs(stick.y)) > 0.5f;
         };
-        const u32 in_use = (True(buttons & Buttons::Cross) ? 1u : 0u) |
-                           (True(buttons & Buttons::Square) ? 2u : 0u) | (circle ? 4u : 0u) |
-                           (triangle ? 8u : 0u) | (left_stick_in ? 16u : 0u) |
-                           (right_stick_in ? 32u : 0u) | (pushed(move) ? 64u : 0u) |
-                           (pushed(finger) ? 128u : 0u);
+        const u32 in_use =
+            (True(buttons & Buttons::Cross) ? 1u : 0u) |
+            (True(buttons & Buttons::Square) ? 2u : 0u) | (circle ? 4u : 0u) |
+            (triangle ? 8u : 0u) | (left_stick_in ? 16u : 0u) | (right_stick_in ? 32u : 0u) |
+            (pushed(move) ? 64u : 0u) | (pushed(finger) ? 128u : 0u) |
+            (statik && left_trigger > 0.5f ? 256u : 0u) |
+            (statik && right_trigger > 0.5f ? 512u : 0u) | (statik && menu ? 1024u : 0u);
         const bool used = (in_use & ~controllers_in_use) != 0;
         controllers_in_use = in_use;
         if (!Input::FirstPadSource().Update(seconds, gamepad, used)) {
-            ReleaseControllers("the gamepad on the PC was used");
+            // In Statik a gamepad without motion sensors (an Xbox controller, say, for its
+            // D-pad) plays the buttons while the headset's controller in hand still says where
+            // the one in the game is and how it is turned.
+            const bool keep_pose = statik && !controller->HasMotionSensors();
+            ReleaseControllers(keep_pose ? "the gamepad on the PC was used; the headset's "
+                                           "controller still moves the one in the game"
+                                         : "the gamepad on the PC was used",
+                               keep_pose);
+            if (keep_pose) {
+                LocateController(time);
+            }
             ApplyRumble(false);
             return;
         }
@@ -1196,32 +1228,74 @@ struct OpenXrHost::Impl {
         if (!controllers_used) {
             controllers_used = true;
             controller->SetHeadsetPlays(true);
-            LOG_INFO(Core_Vr,
-                     "{}: the headset's controllers stand in for "
-                     "it (left stick to move, right A = cross, right B = square, left X/A = "
-                     "circle, left Y/B = triangle, right stick = finger on the touchpad, "
-                     "pressed in = touchpad pressed, left menu/trackpad = OPTIONS, "
-                     "both sticks pressed in = reset the view; the {} "
-                     "one is the controller in the game: its trigger presses the touchpad, its "
-                     "grip swipes forward, the other trigger pulls back and lets go; the other "
-                     "grip held, the right stick flicked to a side turns the view a step)",
-                     gamepad ? "The headset's controllers were used, the gamepad on the PC was "
-                               "not (it plays again when it is used)"
-                             : "No gamepad is connected to the PC",
-                     pad_hand == 0 ? "left" : "right");
+            const char* const why = gamepad ? "The headset's controllers were used, the gamepad "
+                                              "on the PC was not (it plays again when it is used)"
+                                            : "No gamepad is connected to the PC";
+            if (statik) {
+                LOG_INFO(Core_Vr,
+                         "{}: the headset's controllers stand in for it, as in Statik (sticks "
+                         "are sticks, pressed in L3 and R3; triggers L2 and R2, grips L1 and R1; "
+                         "right A = cross, right B = square, left X/A = circle, left Y/B = "
+                         "triangle; the left menu button (Index: the left trackpad pressed) "
+                         "tapped = OPTIONS, held = the left stick is the D-pad and the right "
+                         "stick a finger on the touchpad, pressed in to press it; both sticks "
+                         "pressed in = reset the view and level the controller in the game; the "
+                         "{} one is the controller in the game, and stays so while a gamepad on "
+                         "the PC without motion sensors plays the buttons)",
+                         why, pad_hand == 0 ? "left" : "right");
+            } else {
+                LOG_INFO(Core_Vr,
+                         "{}: the headset's controllers stand in for "
+                         "it (left stick to move, right A = cross, right B = square, left X/A = "
+                         "circle, left Y/B = triangle, right stick = finger on the touchpad, "
+                         "pressed in = touchpad pressed, left menu/trackpad = OPTIONS, "
+                         "both sticks pressed in = reset the view; the {} "
+                         "one is the controller in the game: its trigger presses the touchpad, "
+                         "its grip swipes forward, the other trigger pulls back and lets go; the "
+                         "other grip held, the right stick flicked to a side turns the view a "
+                         "step)",
+                         why, pad_hand == 0 ? "left" : "right");
+            }
+        }
+
+        // In Statik the menu button, tapped, is OPTIONS; held, it makes the left stick the
+        // D-pad and the right one the touchpad (Input::MenuLayer).
+        Input::MenuLayer::State layer{};
+        if (statik) {
+            const auto moved = [](const XrVector2f& stick) {
+                return std::max(std::abs(stick.x), std::abs(stick.y)) > 0.2f;
+            };
+            layer = menu_layer.Update(
+                seconds, menu, moved(move) || moved(finger) || left_stick_in || right_stick_in);
+            add(layer.options, Buttons::Options);
         }
 
         // Both sticks pressed in is not something a game is played with: it resets the view,
         // which a gamepad's OPTIONS button does when held and which the headset's own menu
-        // button may not be free for.
-        const bool view_reset = left_stick_in && right_stick_in;
+        // button may not be free for. In Statik it also puts the controller in the game level
+        // before the player, where the gamepad it stands in for would be held in both hands
+        // (Runtime::LevelPad), however the one hand holds this one.
+        const bool view_reset = !layer.held && left_stick_in && right_stick_in;
         if (view_reset && !view_reset_held) {
-            LOG_INFO(Core_Vr, "Both sticks pressed in: view reset");
             Runtime::Instance().RequestRecenter();
+            const bool levelled = statik && Runtime::Instance().LevelPad();
+            LOG_INFO(Core_Vr, "Both sticks pressed in: view reset{}",
+                     levelled ? ", controller in the game levelled" : "");
         }
         view_reset_held = view_reset;
-        add(left_stick_in && !view_reset, Buttons::L3);
-        add(right_stick_in && !view_reset, Buttons::TouchPad);
+        add(left_stick_in && !view_reset && !layer.held, Buttons::L3);
+        if (statik) {
+            add(right_stick_in && !view_reset && !layer.held, Buttons::R3);
+            add(right_stick_in && layer.held, Buttons::TouchPad);
+            if (layer.held) {
+                add(move.x < -0.55f, Buttons::Left);
+                add(move.x > 0.55f, Buttons::Right);
+                add(move.y > 0.55f, Buttons::Up);
+                add(move.y < -0.55f, Buttons::Down);
+            }
+        } else {
+            add(right_stick_in && !view_reset, Buttons::TouchPad);
+        }
 
         const auto axis = [](float value) {
             return std::clamp(static_cast<int>(std::lround(128.0f + value * 127.0f)), 0, 255);
@@ -1230,9 +1304,16 @@ struct OpenXrHost::Impl {
         const auto trigger = [](float value) {
             return value < 0.12f ? 0 : static_cast<int>(std::lround(value * 255.0f));
         };
-        // A stick pushed away from the player says +1 here, and 0 on a gamepad.
+        // A stick pushed away from the player says +1 here, and 0 on a gamepad. (The right
+        // stick is a stick only in Statik; there neither is while the menu button is held.)
+        const bool sticks = !layer.held;
         const std::array<int, 6> axes{
-            axis(move.x), axis(-move.y), 128, 128, trigger(left_trigger), trigger(right_trigger),
+            sticks ? axis(move.x) : 128,
+            sticks ? axis(-move.y) : 128,
+            statik && sticks ? axis(finger.x) : 128,
+            statik && sticks ? axis(-finger.y) : 128,
+            trigger(left_trigger),
+            trigger(right_trigger),
         };
         // (The trigger buttons follow from the axes where they are applied.)
         if (axes[4] > 0) {
@@ -1245,16 +1326,19 @@ struct OpenXrHost::Impl {
         // the trigger of the hand that holds the controller in the game presses the pad for
         // as long as it is pulled, the grip of that hand swipes forward once, the other
         // hand's trigger pulls back and lets go when it is let go. (They stay L1, R1, L2 and
-        // R2 besides: the title has no use for those in play, but its menus have.)
+        // R2 besides: the title has no use for those in play, but its menus have. Statik
+        // does, and gets none of this.)
         Input::PadGestures::Controls controls;
-        controls.press = (pad_hand == 0 ? left_trigger : right_trigger) > 0.5f;
-        controls.swipe = (pad_hand == 0 ? left_grip : right_grip) > 0.5f;
-        controls.pull = (pad_hand == 0 ? right_trigger : left_trigger) > 0.5f;
+        if (!statik) {
+            controls.press = (pad_hand == 0 ? left_trigger : right_trigger) > 0.5f;
+            controls.swipe = (pad_hand == 0 ? left_grip : right_grip) > 0.5f;
+            controls.pull = (pad_hand == 0 ? right_trigger : left_trigger) > 0.5f;
+        }
         const Input::PadGestures::Touch made = gestures.Update(seconds, controls);
         // The grip of the other hand, which is left without a meaning, held: each flick of
         // the right stick to a side turns the view a step that way (see Input::ViewTurn), for
         // players who cannot turn round where they sit. The stick moves no finger meanwhile.
-        const bool turning = (pad_hand == 0 ? right_grip : left_grip) > 0.5f;
+        const bool turning = !statik && (pad_hand == 0 ? right_grip : left_grip) > 0.5f;
         if (const int steps = view_turn.Update(turning, finger.x); steps != 0) {
             Runtime::Instance().TurnView(steps);
         }
@@ -1263,19 +1347,21 @@ struct OpenXrHost::Impl {
         // lets a pull on the stick shoot the game's catapults). A stick pushed away from the
         // player is the pad's far edge. The finger also touches, in the middle of the pad,
         // when the stick is only pressed in: a touchpad cannot be pressed without touching it.
+        // (In Statik only while the menu button is held.)
+        const bool stick_touches = !statik || layer.held;
         Input::StickFinger::Touch dragged{false, 0.5f, 0.5f};
         if (made.down) {
             stick_finger.Reset();
             if (made.pressed) {
                 buttons |= Buttons::TouchPad;
             }
-        } else if (turning) {
+        } else if (turning || !stick_touches) {
             stick_finger.Reset();
         } else {
             dragged = stick_finger.Update(seconds, finger.x, -finger.y);
         }
         const bool swiping = made.down || dragged.down;
-        const bool touch = swiping || (right_stick_in && !view_reset);
+        const bool touch = swiping || (stick_touches && right_stick_in && !view_reset);
         const float touch_x = made.down ? made.x : dragged.down ? dragged.x : 0.5f;
         const float touch_y = made.down ? made.y : dragged.down ? dragged.y : 0.5f;
         if (buttons != sent_buttons || axes != sent_axes || touch != sent_touch ||
@@ -1291,7 +1377,13 @@ struct OpenXrHost::Impl {
             // (A finger that lifts does so from where it was.)
             controller->ApplyHeadsetState(buttons, axes, touch, sent_touch_x, sent_touch_y);
         }
+        LocateController(time);
+        ApplyRumble(true);
+    }
 
+    /// Where the controller that stands in for the gamepad is and how it is turned is where
+    /// the controller in the game is.
+    void LocateController(XrTime time) {
         XrSpaceVelocity velocity{XR_TYPE_SPACE_VELOCITY};
         XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
         location.next = &velocity;
@@ -1329,7 +1421,6 @@ struct OpenXrHost::Impl {
             Runtime::Instance().ReleasePad();
         }
         controller_tracked = located;
-        ApplyRumble(true);
     }
 
     /// What the title asks of the gamepad's two motors, on the two controllers: the heavy
@@ -1959,14 +2050,16 @@ struct OpenXrHost::Impl {
         std::optional<XrVector3f> left;
         std::optional<XrVector3f> right;
         int source = 0;
-        // (Hands that hold the headset's own controllers hold no gamepad.)
-        if (has_hand_tracking && !controllers_used && hand_trackers[0] != XR_NULL_HANDLE &&
+        // (Hands that hold the headset's own controllers hold no gamepad, nor do they when one
+        // of those places the controller in the game.)
+        const bool held = controllers_used || controller_tracked;
+        if (has_hand_tracking && !held && hand_trackers[0] != XR_NULL_HANDLE &&
             hand_trackers[1] != XR_NULL_HANDLE) {
             left = LocatePalm(0, time);
             right = LocatePalm(1, time);
             source = 1;
         }
-        if (!(left && right) && use_grips && actions_synced && !controllers_used) {
+        if (!(left && right) && use_grips && actions_synced && !held) {
             left = LocateGrip(0, time);
             right = LocateGrip(1, time);
             source = 2;
