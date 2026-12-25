@@ -22,7 +22,9 @@ OpenXR runtime of its own. https://github.com/Jerware/StatikQuest
 With the headset's controllers, the right one is the controller in the game. Sticks,
 triggers (L2/R2), grips (L1/R1) and A/B/X/Y (cross/square/circle/triangle) are as they are.
 Tap the left Menu button for OPTIONS; hold it for the D-pad (left stick) and the touchpad
-(right stick, click it to press the pad). Click both sticks to reset the view and level the
+(right stick, click it to press the pad). Virtual Desktop opens its own menu when Menu is
+held for a second or two: the left stick clicked in together with A does the same as Menu,
+for as long as you need. Click both sticks to reset the view and level the
 box the way you hold the controller. An Xbox controller on this PC can add its buttons while
 the Touch controller moves the box. With Virtual Desktop, leave its gamepad emulation off.
 

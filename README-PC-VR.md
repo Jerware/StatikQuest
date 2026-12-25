@@ -24,7 +24,9 @@ the right one as the controller in the game: sticks, triggers (L2/R2), grips
 (L1/R1) and A/B/X/Y (cross/square/circle/triangle) as they are; tap the left
 Menu button for OPTIONS; hold it for the D-pad (left stick) and the touchpad
 (right stick, clicked to press the pad); click both sticks to reset the view
-and level the box the way the controller is held. An Index controller's
+and level the box the way the controller is held. Virtual Desktop opens its own
+menu when Menu is held for a second or two: the left stick clicked in together
+with A does the same as Menu, for as long as needed. An Index controller's
 Menu is its left trackpad, pressed. A PC gamepad without motion sensors (an
 Xbox controller) can play the buttons while the Touch controller still moves
 the box. The layout follows JSHODAN's revive-psvr1-statik; a full playthrough

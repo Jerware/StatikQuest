@@ -23,7 +23,7 @@ Work in progress. Most levels have been tested, but not all. The current Windows
 
 - **A VR headset connected to a Windows PC**, through Virtual Desktop or a PC OpenXR runtime such as SteamVR. There is no app to install on the headset itself.
 - **For positional controller tracking through Virtual Desktop**, enable hand tracking on the headset and Virtual Desktop's **Forward tracking data to PC** feature so the controller can be positioned using your tracked hands.
-- **Something to play with.** A PS5 DualSense controller is the closest match to the PS4 controller the game expects, with buttons, sticks, touchpad and motion sensors. A DualShock 4 is another option. Without one, the headset's own controllers (Quest Touch and other OpenXR controllers) stand in for it; see [Playing with the headset's controllers](#playing-with-the-headsets-controllers).
+- **Something to play with.** A PS5 DualSense controller is the closest match to the PS4 controller the game expects, with buttons, sticks, touchpad and motion sensors. A DualShock 4 is another option. Without one, the headset's own controllers (Quest Touch or Valve Index) can stand in for it; see [Playing with the headset's controllers](#playing-with-the-headsets-controllers).
 - **Statik: Institute of Retention, European base release CUSA06929**, dumped from your own console and game: either as the game's folder (the one with `eboot.bin`, `sce_sys` and `sce_module` in it), or as the `.pkg` package made from the dump, which the PC launcher unpacks by itself. A package downloaded from the PlayStation Store is encrypted and cannot be used; a package that is only the game's update is not the game. Other regions and updates are unverified.
 - **A 64-bit Windows PC**, a Vulkan-capable graphics card and suitable driver, and the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) (the launcher says so if it is missing). For Quest through Virtual Desktop, you need [Virtual Desktop](https://www.vrdesktop.net/) on the headset and its Streamer on the PC.
 
@@ -58,6 +58,8 @@ With no PlayStation controller connected to the PC, the headset's controllers st
 | D-pad | Hold Menu and push the left stick |
 | Touchpad | Hold Menu and move the right stick; click it to press the pad |
 | Reset the view | Click both sticks: this also levels the box the way you hold the controller |
+
+**Holding Menu opens Virtual Desktop's own menu after a second or two.** For anything longer than a quick push, hold the left stick clicked in together with A instead: the two do everything the Menu button does here.
 
 A Valve Index controller uses its left trackpad, pressed, as the Menu button. An Xbox controller connected to the PC can add its buttons, such as its D-pad, while the right Touch controller keeps moving the box. With Virtual Desktop, leave its gamepad emulation off. This layout follows JSHODAN's [revive-psvr1-statik](https://github.com/jshodanvr/revive-psvr1-statik). It has not yet been verified through the whole game.
 

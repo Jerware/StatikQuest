@@ -130,6 +130,7 @@ function Get-VrInstructions([string]$runtime) {
             "Virtual Desktop's settings hand tracking forwarded to the PC. Without that it stays in front of you:"
             $placeHelp
             $touchHelp
+            "  Holding Menu for a second or two opens Virtual Desktop's own menu: hold the left stick clicked in with A instead."
             "  Leave Virtual Desktop's gamepad emulation off: the game reads the Touch controllers itself."
         )
     }

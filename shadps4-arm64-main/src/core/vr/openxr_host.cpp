@@ -442,6 +442,9 @@ struct OpenXrHost::Impl {
     bool actions_synced{};
     XrVector3f grip_rest{};
     Clock::time_point grip_moved{};
+    // The same for the one controller that places the one in the game while a gamepad plays.
+    XrVector3f pose_rest{};
+    Clock::time_point pose_moved{};
     // What the gamepad is placed by: 0 nothing, 1 the joints of the hands, 2 the above.
     int pad_source{};
     bool controllers_used{};
@@ -1156,7 +1159,7 @@ struct OpenXrHost::Impl {
         // Statik uses every control of a gamepad: there the headset's controllers stand in for
         // all of them, and do nothing else (see Input::MenuLayer).
         const bool statik = Input::StatikControls();
-        add(pressed(act_cross) || test_press, Buttons::Cross);
+        const bool cross = pressed(act_cross) || test_press;
         add(pressed(act_square), Buttons::Square);
         // The left controller's two buttons together are not circle and triangle: they blow
         // into the microphone, for as long as they are held (Input::SetBlowing).
@@ -1198,8 +1201,7 @@ struct OpenXrHost::Impl {
             return std::max(std::abs(stick.x), std::abs(stick.y)) > 0.5f;
         };
         const u32 in_use =
-            (True(buttons & Buttons::Cross) ? 1u : 0u) |
-            (True(buttons & Buttons::Square) ? 2u : 0u) | (circle ? 4u : 0u) |
+            (cross ? 1u : 0u) | (True(buttons & Buttons::Square) ? 2u : 0u) | (circle ? 4u : 0u) |
             (triangle ? 8u : 0u) | (left_stick_in ? 16u : 0u) | (right_stick_in ? 32u : 0u) |
             (pushed(move) ? 64u : 0u) | (pushed(finger) ? 128u : 0u) |
             (statik && left_trigger > 0.5f ? 256u : 0u) |
@@ -1216,7 +1218,7 @@ struct OpenXrHost::Impl {
                                          : "the gamepad on the PC was used",
                                keep_pose);
             if (keep_pose) {
-                LocateController(time);
+                LocateController(time, true);
             }
             ApplyRumble(false);
             return;
@@ -1236,7 +1238,8 @@ struct OpenXrHost::Impl {
                          "{}: the headset's controllers stand in for it, as in Statik (sticks "
                          "are sticks, pressed in L3 and R3; triggers L2 and R2, grips L1 and R1; "
                          "right A = cross, right B = square, left X/A = circle, left Y/B = "
-                         "triangle; the left menu button (Index: the left trackpad pressed) "
+                         "triangle; the left menu button (Index: the left trackpad pressed; or the "
+                         "left stick pressed in with A) "
                          "tapped = OPTIONS, held = the left stick is the D-pad and the right "
                          "stick a finger on the touchpad, pressed in to press it; both sticks "
                          "pressed in = reset the view and level the controller in the game; the "
@@ -1258,24 +1261,26 @@ struct OpenXrHost::Impl {
             }
         }
 
-        // In Statik the menu button, tapped, is OPTIONS; held, it makes the left stick the
-        // D-pad and the right one the touchpad (Input::MenuLayer).
+        // In Statik the menu button (or the left stick pressed in with A), tapped, is OPTIONS;
+        // held, it makes the left stick the D-pad and the right one the touchpad
+        // (Input::MenuLayer).
         Input::MenuLayer::State layer{};
         if (statik) {
             const auto moved = [](const XrVector2f& stick) {
                 return std::max(std::abs(stick.x), std::abs(stick.y)) > 0.2f;
             };
-            layer = menu_layer.Update(
-                seconds, menu, moved(move) || moved(finger) || left_stick_in || right_stick_in);
+            layer = menu_layer.Update(seconds, menu, left_stick_in, cross,
+                                      moved(move) || moved(finger) || right_stick_in);
             add(layer.options, Buttons::Options);
         }
+        add(cross && !layer.chord, Buttons::Cross);
 
         // Both sticks pressed in is not something a game is played with: it resets the view,
         // which a gamepad's OPTIONS button does when held and which the headset's own menu
         // button may not be free for. In Statik it also puts the controller in the game level
         // before the player, where the gamepad it stands in for would be held in both hands
         // (Runtime::LevelPad), however the one hand holds this one.
-        const bool view_reset = !layer.held && left_stick_in && right_stick_in;
+        const bool view_reset = !layer.held && !layer.chord && left_stick_in && right_stick_in;
         if (view_reset && !view_reset_held) {
             Runtime::Instance().RequestRecenter();
             const bool levelled = statik && Runtime::Instance().LevelPad();
@@ -1283,7 +1288,7 @@ struct OpenXrHost::Impl {
                      levelled ? ", controller in the game levelled" : "");
         }
         view_reset_held = view_reset;
-        add(left_stick_in && !view_reset && !layer.held, Buttons::L3);
+        add(left_stick_in && !view_reset && !layer.held && !layer.chord, Buttons::L3);
         if (statik) {
             add(right_stick_in && !view_reset && !layer.held, Buttons::R3);
             add(right_stick_in && layer.held, Buttons::TouchPad);
@@ -1382,15 +1387,30 @@ struct OpenXrHost::Impl {
     }
 
     /// Where the controller that stands in for the gamepad is and how it is turned is where
-    /// the controller in the game is.
-    void LocateController(XrTime time) {
+    /// the controller in the game is. `if_in_hand`: only while a hand holds it. One that lies
+    /// on a table says nothing of where the player holds the gamepad they play with: hands are
+    /// never quite still, and never far from the head.
+    void LocateController(XrTime time, bool if_in_hand = false) {
         XrSpaceVelocity velocity{XR_TYPE_SPACE_VELOCITY};
         XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
         location.next = &velocity;
-        const bool located =
+        bool located =
             XR_SUCCEEDED(xrLocateSpace(controller_space, local_space, time, &location)) &&
             (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0 &&
             (location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+        if (located) {
+            const XrVector3f& at = location.pose.position;
+            const auto now = Clock::now();
+            if (std::hypot(at.x - pose_rest.x, at.y - pose_rest.y, at.z - pose_rest.z) > 0.0015f) {
+                pose_rest = at;
+                pose_moved = now;
+            }
+            const float reach = std::hypot(at.x - head_pose.position.x, at.y - head_pose.position.y,
+                                           at.z - head_pose.position.z);
+            if (if_in_hand && (now - pose_moved > std::chrono::seconds{4} || reach > 0.9f)) {
+                located = false;
+            }
+        }
         if (located) {
             // (SHADPS4_XR_PAD_OFFSET: where the gamepad is taken to be, from the point the
             // controller is located at and in the controller's own directions.)
@@ -1417,7 +1437,8 @@ struct OpenXrHost::Impl {
             controller_pose = location.pose;
             ++controller_samples;
         } else if (controller_tracked) {
-            // Out of the headset's sight: it is where a gamepad would be assumed to be.
+            // Out of the headset's sight, or put down: it is where a gamepad would be assumed
+            // to be.
             Runtime::Instance().ReleasePad();
         }
         controller_tracked = located;
